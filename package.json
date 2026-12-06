@@ -1,0 +1,16 @@
+{
+  "name": "cybersnake-live-studio",
+  "version": "1.0.0",
+  "description": "CyberSnake 2D TikTok Live Interactive Studio \u2014 TikTok Live Connector, FFmpeg RTMP Streaming, Custom Host Video, BGM Mixer, Custom Gift Triggers",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "tiktok-live-connector": "^1.2.3",
+    "ws": "^8.18.0"
+  }
+}
