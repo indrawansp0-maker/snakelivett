@@ -24,13 +24,22 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
-      - name: Build Windows EXE
+      - name: Patch Config & Build Windows EXE
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        shell: pwsh
+        shell: bash
         run: |
-          Get-ChildItem -Path node_modules -Directory -Recurse -Include bufferutil,utf-8-validate -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-          npx electron-builder --win --x64 --publish never -c.npmRebuild=false
+          node << 'EOF'
+          const fs = require('fs');
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          p.build = p.build || {};
+          p.build.npmRebuild = false;
+          p.build.buildDependenciesFromSource = false;
+          p.build.win = p.build.win || {};
+          p.build.win.signAndEditExecutable = false;
+          fs.writeFileSync('package.json', JSON.stringify(p, null, 2));
+          EOF
+          npx electron-builder --win --x64 --publish never
 
       - name: Upload EXE Artifacts
         uses: actions/upload-artifact@v4
