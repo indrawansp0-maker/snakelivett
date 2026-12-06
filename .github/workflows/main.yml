@@ -27,7 +27,10 @@ jobs:
       - name: Build Windows EXE
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build:win
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path node_modules -Directory -Recurse -Include bufferutil,utf-8-validate -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          npx electron-builder --win --x64 --publish never -c.npmRebuild=false
 
       - name: Upload EXE Artifacts
         uses: actions/upload-artifact@v4
