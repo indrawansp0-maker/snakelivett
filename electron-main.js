@@ -1,8 +1,9 @@
 const path = require('path');
 const { app, BrowserWindow, Menu, powerSaveBlocker, dialog } = require('electron');
 const { startBridgeServer } = require('./server');
+const { DirectTikTokSniffer } = require('./tiktok-sniffer');
 
-// Keep 60fps canvas & RTMP stream smooth even when window is minimized or in background
+// Keep 60fps canvas & RTMP smooth even when minimized
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
@@ -10,6 +11,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let mainWindow = null;
 let bridgeInstance = null;
+let sniffer = null;
 let powerBlockerId = null;
 
 const gotLock = app.requestSingleInstanceLock();
@@ -27,8 +29,10 @@ if (!gotLock) {
 async function createStudioWindow() {
   Menu.setApplicationMenu(null);
 
+  sniffer = new DirectTikTokSniffer();
+
   try {
-    bridgeInstance = await startBridgeServer(3000);
+    bridgeInstance = await startBridgeServer(3000, { sniffer });
   } catch (err) {
     dialog.showErrorBox('CyberSnake 2D Live Studio', `Gagal memulai internal bridge server:\n${err.message}`);
     app.quit();
@@ -67,14 +71,21 @@ async function createStudioWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    if (sniffer) sniffer.disconnect(true);
   });
 }
 
-app.whenReady().then(createStudioWindow);
+if (gotLock) {
+  app.whenReady().then(createStudioWindow);
+}
 
 app.on('before-quit', () => {
   if (powerBlockerId !== null && powerSaveBlocker.isStarted(powerBlockerId)) {
     powerSaveBlocker.stop(powerBlockerId);
+  }
+  if (sniffer) {
+    sniffer.disconnect(true);
+    sniffer = null;
   }
   if (bridgeInstance) {
     bridgeInstance.shutdown();

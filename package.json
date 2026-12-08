@@ -1,21 +1,20 @@
 {
   "name": "cybersnake-2d-live-studio",
-  "version": "1.0.0",
-  "description": "CyberSnake 2D Live Studio PC \u2014 TikTok Live Connector, Live RTMP (FFmpeg Built-in), Custom Host Video, BGM Mixer, Custom Gift Triggers",
+  "version": "1.4.0",
+  "description": "CyberSnake 2D Live Studio PC \u2014 Direct WebSocket TikTok Bridge (No Video Preview / Ultra-Light), Live RTMP FFmpeg, Custom Host Video, BGM Mixer, Custom Gift Triggers",
   "author": "CyberSnake Studio",
   "license": "MIT",
   "main": "electron-main.js",
   "scripts": {
     "start": "electron .",
     "start:web": "node server.js",
-    "build:win": "electron-builder --win --x64",
-    "build:portable": "electron-builder --win portable --x64"
+    "build:win": "electron-builder --win --x64 --publish never",
+    "build:portable": "electron-builder --win portable --x64 --publish never"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "ffmpeg-static": "^5.2.0",
-    "tiktok-live-connector": "^1.2.3",
     "ws": "^8.18.0"
   },
   "devDependencies": {
@@ -26,6 +25,8 @@
     "appId": "com.cybersnake.livestudio",
     "productName": "CyberSnake 2D Live Studio",
     "copyright": "Copyright \u00a9 2026 CyberSnake Studio",
+    "npmRebuild": false,
+    "buildDependenciesFromSource": false,
     "forceCodeSigning": false,
     "directories": {
       "output": "dist",
@@ -34,6 +35,8 @@
     "files": [
       "electron-main.js",
       "server.js",
+      "tiktok-sniffer.js",
+      "tiktok-protobuf.js",
       "public/**/*",
       "build/icon.png",
       "package.json"
@@ -44,6 +47,7 @@
     ],
     "win": {
       "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
       "target": [
         {
           "target": "nsis",

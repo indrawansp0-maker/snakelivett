@@ -129,20 +129,18 @@ export class SnakeEngine {
     const action = trigger.action;
 
     if (action === 'bombs') {
-      if (totalAmt <= 10) {
-        this.spawnItems('bomb', totalAmt);
-      } else {
-        this.spawnItems('bomb', 10);
-        this.pendingBombs = Math.min(800, this.pendingBombs + (totalAmt - 10));
+      const immediate = Math.min(10, totalAmt);
+      const placed = this.spawnItems('bomb', immediate);
+      if (totalAmt > placed) {
+        this.pendingBombs = Math.min(800, this.pendingBombs + (totalAmt - placed));
       }
       this.addFloatingText(`+${totalAmt} 💣`, GRID / 2, GRID / 2 - 1, '#ff4d6d', 28);
       this.triggerShake(180, 5);
     } else if (action === 'apples') {
-      if (totalAmt <= 12) {
-        this.spawnItems('apple', totalAmt);
-      } else {
-        this.spawnItems('apple', 12);
-        this.pendingApples = Math.min(1000, this.pendingApples + (totalAmt - 12));
+      const immediate = Math.min(12, totalAmt);
+      const placed = this.spawnItems('apple', immediate);
+      if (totalAmt > placed) {
+        this.pendingApples = Math.min(1000, this.pendingApples + (totalAmt - placed));
       }
       this.addFloatingText(`+${totalAmt} 🍎`, GRID / 2, GRID / 2 - 1, '#00f5d4', 28);
     } else if (action === 'clear_bombs') {
@@ -535,7 +533,7 @@ export class SnakeEngine {
     } else if (isBomb) {
       this.bombs.delete(nk);
       this.body.pop(); // normal move tail pop
-      const toRemove = Math.min(this.bombPenalty, this.body.length);
+      const toRemove = Math.min(this.bombPenalty, Math.max(0, this.body.length - 1));
       const removedSegs = [];
       for (let i = 0; i < toRemove; i++) {
         if (this.body.length > 0) {
@@ -600,12 +598,12 @@ export class SnakeEngine {
       if (this.pendingBombs > 0) {
         const batch = Math.min(3, this.pendingBombs);
         const placed = this.spawnItems('bomb', batch);
-        this.pendingBombs -= placed > 0 ? placed : batch;
+        this.pendingBombs = Math.max(0, this.pendingBombs - placed);
       }
       if (this.pendingApples > 0) {
         const batch = Math.min(4, this.pendingApples);
         const placed = this.spawnItems('apple', batch);
-        this.pendingApples -= placed > 0 ? placed : batch;
+        this.pendingApples = Math.max(0, this.pendingApples - placed);
       }
     }
 

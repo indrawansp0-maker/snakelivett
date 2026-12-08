@@ -815,16 +815,15 @@ export class BroadcastCompositor {
 
       const midY = ry + rowH / 2 - 1;
 
-      // Icon (Image URL or Emoji)
-      if (trg.icon && /^https?:\/\//i.test(trg.icon)) {
-        const img = this.imageCache.get(trg.icon);
-        if (img && img.complete && img.naturalWidth > 0) {
-          ctx.drawImage(img, x + 14, midY - 10, 20, 20);
-        }
+      // Icon (Image URL or Emoji with safe fallback)
+      const isUrlIcon = Boolean(trg.icon && /^https?:\/\//i.test(trg.icon));
+      const img = isUrlIcon ? this.imageCache.get(trg.icon) : null;
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, x + 14, midY - 10, 20, 20);
       } else {
         ctx.font = '18px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(trg.icon || '🎁', x + 14, midY + 1);
+        ctx.fillText(isUrlIcon ? '🎁' : (trg.icon || '🎁'), x + 14, midY + 1);
       }
 
       // Label
@@ -867,11 +866,11 @@ export class BroadcastCompositor {
     ctx.textBaseline = 'middle';
     ctx.font = '800 15px Inter, system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`${banner.user} mengirim ${banner.giftName}!`, 0, -11);
+    ctx.fillText(`${banner.user} mengirim ${banner.giftName}!`, 0, -11, bw - 36);
 
     ctx.font = '900 19px Inter, system-ui, sans-serif';
     ctx.fillStyle = banner.color;
-    ctx.fillText(`${banner.icon} ${banner.detail}`, 0, 13);
+    ctx.fillText(`${banner.icon} ${banner.detail}`, 0, 13, bw - 36);
     ctx.restore();
   }
 }

@@ -57,7 +57,14 @@ hostVideoEl.loop = true;
 hostVideoEl.playsInline = true;
 hostVideoEl.crossOrigin = 'anonymous';
 hostVideoEl.muted = settings.hostMuted !== false;
+hostVideoEl.onerror = () => {
+  if (hostVideoEl.getAttribute('src')) {
+    $('hostVideoStatus').textContent = 'Gagal memuat video (URL tidak valid atau diblokir CORS). Gunakan upload file lokal.';
+  }
+};
 compositor.hostVideo = hostVideoEl;
+audio.attachHostVideo(hostVideoEl);
+window.addEventListener('pointerdown', () => audio.ensureContext(), { once: true });
 
 let hostBlobUrl = null;
 
@@ -136,9 +143,25 @@ function getDefaultBridgeBase() {
 // TIKTOK LIVE CONNECTOR (WebSocket /ws)
 // ======================================================
 let controlWs = null;
+let controlWsUrl = '';
 let tiktokConnected = false;
+let incomingEventCount = 0;
 
-function setTikTokStatusUI(connected, message, connecting = false) {
+function appendTikTokLog(line) {
+  const el = $('tiktokLog');
+  if (!el || !line) return;
+  const ts = new Date().toLocaleTimeString('id-ID', { hour12: false });
+  el.textContent = `[${ts}] ${line}
+${el.textContent}`.slice(0, 1200);
+}
+
+function bumpEventCount() {
+  incomingEventCount += 1;
+  const el = $('packetCountDisplay');
+  if (el) el.textContent = String(incomingEventCount);
+}
+
+function setTikTokStatusUI(connected, message, connecting = false, canToggleCaptcha = null) {
   tiktokConnected = connected;
   compositor.tiktokConnected = connected;
   const badge = $('tiktokStatusBadge');
@@ -147,6 +170,14 @@ function setTikTokStatusUI(connected, message, connecting = false) {
   $('tiktokStatusText').textContent = message;
   $('btnConnectTikTok').disabled = connected || connecting;
   $('btnDisconnectTikTok').disabled = !connected && !connecting;
+  const capBtn = $('btnToggleCaptchaWin');
+  if (capBtn) {
+    const allowed = canToggleCaptcha !== null ? Boolean(canToggleCaptcha) : (connected || connecting);
+    capBtn.disabled = !allowed;
+    if (!allowed) {
+      capBtn.textContent = '🧩 Cek Captcha / Login TikTok (Preview Tetap OFF)';
+    }
+  }
 }
 
 function matchCustomTrigger(giftName, giftId) {
@@ -188,58 +219,93 @@ function handleIncomingGift(evt) {
 
 function ensureControlWs(onOpenCallback) {
   const url = `${getDefaultBridgeBase()}/ws`;
-  if (controlWs && controlWs.readyState === WebSocket.OPEN) {
+  const sameUrl = controlWsUrl === url;
+  if (sameUrl && controlWs && controlWs.readyState === WebSocket.OPEN) {
     if (onOpenCallback) onOpenCallback();
+    return;
+  }
+  if (sameUrl && controlWs && controlWs.readyState === WebSocket.CONNECTING) {
+    if (onOpenCallback) {
+      controlWs.addEventListener('open', onOpenCallback, { once: true });
+    }
     return;
   }
   if (controlWs) {
     try { controlWs.close(); } catch (_) {}
+    controlWs = null;
   }
 
+  let ws;
   try {
-    controlWs = new WebSocket(url);
+    ws = new WebSocket(url);
+    controlWs = ws;
+    controlWsUrl = url;
   } catch (err) {
     setTikTokStatusUI(false, `URL Bridge tidak valid: ${err.message}`);
     return;
   }
 
-  controlWs.onopen = () => {
+  ws.onopen = () => {
+    if (controlWs !== ws) return;
     $('bridgeIndicator').textContent = 'Bridge Terhubung';
     $('bridgeIndicator').className = 'pill pill-green';
     if (onOpenCallback) onOpenCallback();
   };
 
-  controlWs.onmessage = (e) => {
+  ws.onmessage = (e) => {
+    if (controlWs !== ws) return;
     try {
       const msg = JSON.parse(e.data);
       if (msg.type === 'tiktok_status') {
-        setTikTokStatusUI(Boolean(msg.connected), msg.message || '', Boolean(msg.connecting));
+        setTikTokStatusUI(
+          Boolean(msg.connected),
+          msg.message || '',
+          Boolean(msg.connecting),
+          msg.canToggleCaptcha !== undefined ? Boolean(msg.canToggleCaptcha) : null
+        );
+      } else if (msg.type === 'captcha_window_state') {
+        const capBtn = $('btnToggleCaptchaWin');
+        if (capBtn) {
+          capBtn.textContent = msg.visible
+            ? '🙈 Sembunyikan Jendela Captcha (Kembali Hemat CPU)'
+            : '🧩 Cek Captcha / Login TikTok (Preview Tetap OFF)';
+        }
+      } else if (msg.type === 'tiktok_log') {
+        appendTikTokLog(msg.message);
       } else if (msg.type === 'tiktok_error') {
-        $('tiktokStatusText').textContent = msg.message || 'Error TikTok Connector';
+        $('tiktokStatusText').textContent = msg.message || 'Error Direct WebSocket';
+        appendTikTokLog(`ERROR: ${msg.message || 'Error'}`);
       } else if (msg.type === 'tiktok_gift') {
+        bumpEventCount();
+        appendTikTokLog(`🎁 ${msg.user}: ${msg.giftName} x${msg.delta || 1}`);
         handleIncomingGift(msg);
       } else if (msg.type === 'tiktok_chat') {
+        bumpEventCount();
         compositor.pushChat(msg.user, msg.comment, { color: '#38bdf8' });
       } else if (msg.type === 'tiktok_member') {
+        bumpEventCount();
         compositor.pushChat(msg.user, 'bergabung ke LIVE', { color: '#a78bfa' });
       } else if (msg.type === 'tiktok_viewers') {
+        bumpEventCount();
         compositor.viewerCount = Number(msg.viewerCount || 0);
         $('viewerCountDisplay').textContent = String(compositor.viewerCount);
       }
     } catch (_) {}
   };
 
-  controlWs.onerror = () => {
+  ws.onerror = () => {
+    if (controlWs !== ws) return;
     $('bridgeIndicator').textContent = 'Bridge Offline';
     $('bridgeIndicator').className = 'pill pill-muted';
-    setTikTokStatusUI(false, 'Bridge lokal belum aktif. Jalankan "npm start" di PC untuk Live Connector & RTMP.');
+    setTikTokStatusUI(false, 'Bridge internal belum terhubung. Pastikan aplikasi berjalan normal.');
   };
 
-  controlWs.onclose = () => {
+  ws.onclose = () => {
+    if (controlWs !== ws) return;
     $('bridgeIndicator').textContent = 'Bridge Offline';
     $('bridgeIndicator').className = 'pill pill-muted';
     if (tiktokConnected) {
-      setTikTokStatusUI(false, 'Koneksi ke server bridge terputus.');
+      setTikTokStatusUI(false, 'Koneksi ke bridge internal terputus.');
     }
   };
 }
@@ -247,7 +313,6 @@ function ensureControlWs(onOpenCallback) {
 $('btnConnectTikTok').addEventListener('click', () => {
   audio.ensureContext();
   const username = $('inputTikTokUser').value.trim();
-  const sessionId = $('inputSessionId').value.trim();
   if (!username) {
     setTikTokStatusUI(false, 'Masukkan username TikTok terlebih dahulu.');
     return;
@@ -256,10 +321,19 @@ $('btnConnectTikTok').addEventListener('click', () => {
   settings.bridgeUrl = $('inputBridgeUrl').value.trim();
   saveSettings(settings);
 
-  setTikTokStatusUI(false, `Menghubungkan ke bridge...`, true);
+  incomingEventCount = 0;
+  $('packetCountDisplay').textContent = '0';
+  appendTikTokLog(`Menghubungkan ke ${username}...`);
+  setTikTokStatusUI(false, 'Membuka Direct WebSocket (Preview OFF)...', true, true);
   ensureControlWs(() => {
-    controlWs.send(JSON.stringify({ type: 'connect_tiktok', username, sessionId }));
+    controlWs.send(JSON.stringify({ type: 'connect_tiktok', username }));
   });
+});
+
+$('btnToggleCaptchaWin').addEventListener('click', () => {
+  if (controlWs && controlWs.readyState === WebSocket.OPEN) {
+    controlWs.send(JSON.stringify({ type: 'toggle_captcha_window' }));
+  }
 });
 
 $('btnDisconnectTikTok').addEventListener('click', () => {
@@ -274,6 +348,7 @@ $('btnDisconnectTikTok').addEventListener('click', () => {
 // ======================================================
 let rtmpWs = null;
 let mediaRecorder = null;
+let activeCaptureStream = null;
 let rtmpStreaming = false;
 let rtmpStartTs = 0;
 let rtmpTimerInt = null;
@@ -285,14 +360,14 @@ function appendRtmpLog(line) {
   el.textContent = `[${ts}] ${line}\n${el.textContent}`.slice(0, 1400);
 }
 
-function setRtmpUI(active, message) {
+function setRtmpUI(active, message, connecting = false) {
   rtmpStreaming = active;
   const badge = $('rtmpStatusBadge');
-  badge.textContent = active ? 'LIVE ON AIR' : 'STANDBY';
-  badge.className = `pill ${active ? 'pill-red' : 'pill-muted'}`;
+  badge.textContent = active ? 'LIVE ON AIR' : connecting ? 'CONNECTING' : 'STANDBY';
+  badge.className = `pill ${active ? 'pill-red' : connecting ? 'pill-amber' : 'pill-muted'}`;
   $('rtmpStatusText').textContent = message;
-  $('btnStartRtmp').disabled = active;
-  $('btnStopRtmp').disabled = !active;
+  $('btnStartRtmp').disabled = active || connecting;
+  $('btnStopRtmp').disabled = !active && !connecting;
 
   if (active) {
     rtmpStartTs = Date.now();
@@ -316,11 +391,21 @@ function stopRtmpStream(reason = 'Siaran RTMP dihentikan.') {
   }
   mediaRecorder = null;
 
-  if (rtmpWs && rtmpWs.readyState === WebSocket.OPEN) {
-    try { rtmpWs.send(JSON.stringify({ type: 'stop' })); } catch (_) {}
-    rtmpWs.close();
+  if (activeCaptureStream) {
+    try {
+      activeCaptureStream.getVideoTracks().forEach((t) => t.stop());
+    } catch (_) {}
+    activeCaptureStream = null;
   }
+
+  const wsToClose = rtmpWs;
   rtmpWs = null;
+  if (wsToClose) {
+    if (wsToClose.readyState === WebSocket.OPEN) {
+      try { wsToClose.send(JSON.stringify({ type: 'stop' })); } catch (_) {}
+    }
+    try { wsToClose.close(); } catch (_) {}
+  }
   setRtmpUI(false, reason);
 }
 
@@ -343,21 +428,25 @@ $('btnStartRtmp').addEventListener('click', () => {
   saveSettings(settings);
 
   const wsUrl = `${getDefaultBridgeBase()}/rtmp`;
-  setRtmpUI(false, 'Menghubungkan ke FFmpeg RTMP Bridge...');
+  setRtmpUI(false, 'Menghubungkan ke FFmpeg RTMP Bridge...', true);
   appendRtmpLog(`Menghubungkan ke ${wsUrl}`);
 
+  let ws;
   try {
-    rtmpWs = new WebSocket(wsUrl);
+    ws = new WebSocket(wsUrl);
+    rtmpWs = ws;
   } catch (err) {
     setRtmpUI(false, `Gagal membuka RTMP WebSocket: ${err.message}`);
     return;
   }
 
-  rtmpWs.onopen = () => {
-    rtmpWs.send(JSON.stringify({ type: 'start', rtmpUrl, streamKey, bitrate, fps }));
+  ws.onopen = () => {
+    if (rtmpWs !== ws) return;
+    ws.send(JSON.stringify({ type: 'start', rtmpUrl, streamKey, bitrate, fps }));
 
-    // Combine 9:16 canvas video stream + Web Audio BGM/SFX mixed stream
+    // Combine 9:16 canvas video stream + Web Audio BGM/SFX/Host mixed stream
     const videoStream = canvas.captureStream(fps);
+    activeCaptureStream = videoStream;
     const audioTracks = audio.getStreamAudioTracks();
     const combinedStream = new MediaStream([
       ...videoStream.getVideoTracks(),
@@ -365,8 +454,8 @@ $('btnStartRtmp').addEventListener('click', () => {
     ]);
 
     const mimeCandidates = [
-      'video/webm;codecs=h264,opus',
       'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=h264,opus',
       'video/webm'
     ];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
@@ -385,10 +474,8 @@ $('btnStartRtmp').addEventListener('click', () => {
     }
 
     mediaRecorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0 && rtmpWs && rtmpWs.readyState === WebSocket.OPEN) {
-        if (rtmpWs.bufferedAmount < 4 * 1024 * 1024) {
-          rtmpWs.send(ev.data);
-        }
+      if (ev.data && ev.data.size > 0 && rtmpWs === ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(ev.data);
       }
     };
 
@@ -396,14 +483,15 @@ $('btnStartRtmp').addEventListener('click', () => {
     appendRtmpLog(`Encoder aktif (${mimeType || 'default'} • ${fps}fps • ${bitrate})`);
   };
 
-  rtmpWs.onmessage = (ev) => {
+  ws.onmessage = (ev) => {
+    if (rtmpWs !== ws) return;
     try {
       const msg = JSON.parse(ev.data);
       if (msg.type === 'rtmp_status') {
         setRtmpUI(Boolean(msg.streaming), msg.message || '');
         appendRtmpLog(msg.message);
-        if (!msg.streaming && mediaRecorder && mediaRecorder.state !== 'inactive') {
-          mediaRecorder.stop();
+        if (!msg.streaming) {
+          stopRtmpStream(msg.message || 'RTMP berhenti.');
         }
       } else if (msg.type === 'rtmp_error') {
         appendRtmpLog(`ERROR: ${msg.message}`);
@@ -414,12 +502,14 @@ $('btnStartRtmp').addEventListener('click', () => {
     } catch (_) {}
   };
 
-  rtmpWs.onerror = () => {
-    appendRtmpLog('Bridge RTMP tidak terjangkau. Jalankan "npm start" di PC dengan FFmpeg terinstall.');
-    stopRtmpStream('Bridge RTMP offline (jalankan server lokal).');
+  ws.onerror = () => {
+    if (rtmpWs !== ws) return;
+    appendRtmpLog('Bridge RTMP tidak terjangkau.');
+    stopRtmpStream('Bridge RTMP offline.');
   };
 
-  rtmpWs.onclose = () => {
+  ws.onclose = () => {
+    if (rtmpWs !== ws) return;
     if (rtmpStreaming) {
       stopRtmpStream('Koneksi RTMP ditutup.');
     }
@@ -446,6 +536,7 @@ $('inputHostVideoFile').addEventListener('change', async (e) => {
   try {
     await saveHostVideoBlob(file);
   } catch (_) {}
+  e.target.value = '';
 });
 
 $('btnApplyHostUrl').addEventListener('click', async () => {
@@ -576,6 +667,7 @@ $('rangeBgmVol').addEventListener('input', (e) => {
 });
 
 $('rangeSfxVol').addEventListener('input', (e) => {
+  audio.ensureContext();
   const v = Number(e.target.value);
   settings.sfxVolume = v;
   audio.setSfxVolume(v);

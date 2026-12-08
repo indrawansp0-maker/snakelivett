@@ -9,6 +9,8 @@ export class AudioEngine {
     this.bgmElement.crossOrigin = 'anonymous';
     this.bgmElement.preload = 'auto';
     this.bgmSourceNode = null;
+    this.hostVideoEl = null;
+    this.hostSourceNode = null;
 
     this.tracks = [];
     this.currentIndex = -1;
@@ -29,6 +31,17 @@ export class AudioEngine {
         this.nextTrack(true);
       }
     });
+  }
+
+  attachHostVideo(videoEl) {
+    this.hostVideoEl = videoEl;
+    if (this.ctx && !this.hostSourceNode && videoEl) {
+      try {
+        this.hostSourceNode = this.ctx.createMediaElementSource(videoEl);
+        this.hostSourceNode.connect(this.ctx.destination);
+        this.hostSourceNode.connect(this.dest);
+      } catch (_) {}
+    }
   }
 
   ensureContext() {
@@ -52,6 +65,13 @@ export class AudioEngine {
 
       this.bgmSourceNode = this.ctx.createMediaElementSource(this.bgmElement);
       this.bgmSourceNode.connect(this.bgmGain);
+      if (this.hostVideoEl && !this.hostSourceNode) {
+        try {
+          this.hostSourceNode = this.ctx.createMediaElementSource(this.hostVideoEl);
+          this.hostSourceNode.connect(this.ctx.destination);
+          this.hostSourceNode.connect(this.dest);
+        } catch (_) {}
+      }
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});

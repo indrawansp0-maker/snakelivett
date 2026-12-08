@@ -40,30 +40,28 @@
         <section id="tab-live" class="tab-panel active">
           <div class="card">
             <div class="card-head">
-              <span class="card-title">🔗 TikTok Live Connector</span>
+              <span class="card-title">⚡ TikTok Direct WebSocket (Ringan)</span>
               <span id="tiktokStatusBadge" class="pill pill-muted">OFFLINE</span>
             </div>
 
             <div class="field">
-              <label>Username TikTok (tanpa atau dengan @)</label>
-              <input type="text" id="inputTikTokUser" placeholder="contoh: @username_tiktok" />
-            </div>
-
-            <div class="field">
-              <label>Session ID TikTok (Opsional — untuk limit ketat)</label>
-              <input type="password" id="inputSessionId" placeholder="Kosongkan jika tidak perlu" />
+              <label>Username TikTok (Direct WS • Preview Video OFF)</label>
+              <input type="text" id="inputTikTokUser" placeholder="contoh: @username_tiktok (atau tikfinity)" />
             </div>
 
             <div class="row-2">
-              <button id="btnConnectTikTok" class="btn btn-primary">Connect Live</button>
+              <button id="btnConnectTikTok" class="btn btn-primary">Connect Direct WS</button>
               <button id="btnDisconnectTikTok" class="btn btn-danger" disabled>Disconnect</button>
             </div>
 
+            <button id="btnToggleCaptchaWin" class="btn btn-ghost" style="font-size:11px;padding:7px 10px;" disabled>🧩 Cek Captcha / Login TikTok (Preview Tetap OFF)</button>
+
             <div class="metric-strip">
-              <span>Penonton Aktif</span>
-              <strong id="viewerCountDisplay">0</strong>
+              <span>Penonton: <strong id="viewerCountDisplay">0</strong></span>
+              <span>Event Masuk: <strong id="packetCountDisplay">0</strong></span>
             </div>
-            <div id="tiktokStatusText" class="status-note">Hubungkan ke akun TikTok yang sedang LIVE untuk menangkap gift & chat secara real-time.</div>
+            <div id="tiktokStatusText" class="status-note">Mode Direct WebSocket CDP (Preview Video OFF & Stealth Chrome) — bebas error 403 & ringan di CPU.</div>
+            <div id="tiktokLog" class="log-box" style="height:74px;">Siap menghubungkan Direct WebSocket...</div>
           </div>
 
           <div class="card">
